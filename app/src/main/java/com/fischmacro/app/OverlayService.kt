@@ -200,7 +200,9 @@ class OverlayService : Service() {
         fun rebuildList() {
             rodList.removeAllViews()
             val q = search.text.toString().trim().lowercase()
-            for (r in Rods.all.filter { it.name.lowercase().contains(q) }) rodList.addView(rodCard(r) { rebuildList() })
+            val shown = Rods.all.filter { it.name.lowercase().contains(q) }
+            val ordered = if (Prefs.rodAuto) shown else shown.sortedBy { if (it.id == Prefs.rodId) 0 else 1 }
+            for (r in ordered) rodList.addView(rodCard(r) { rebuildList() })
             rodList.alpha = if (Prefs.rodAuto) 0.45f else 1f
         }
         fun rebuildSeg() {
@@ -296,13 +298,47 @@ class OverlayService : Service() {
     }
 
     private fun rodCard(rod: RodProfile, refresh: () -> Unit): View {
-        val sel = Prefs.rodId == rod.id
-        val r = row()
-        r.background = round(CARD, 16f, if (sel) ACCENT else 0xFF4A3A70.toInt())
-        r.addView(texts("${rod.name}  ${rod.version}", if (sel && !Prefs.rodAuto) "In use" else "Tap to use"))
-        if (sel && !Prefs.rodAuto) r.addView(pill("✓ In use", true))
-        r.setOnClickListener { Prefs.rodAuto = false; Prefs.rodId = rod.id; refresh() }
-        return r
+        val sel = Prefs.rodId == rod.id && !Prefs.rodAuto
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(CARD, 18f, if (sel) ACCENT else 0xFF2E2547.toInt())
+            setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) }
+        }
+        val resId = resources.getIdentifier("rod_" + rod.id, "drawable", packageName)
+        if (resId != 0) {
+            card.addView(android.widget.ImageView(this).apply {
+                setImageResource(resId)
+                adjustViewBounds = true
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                maxHeight = dp(96f)
+                background = round(0xFF0A0710.toInt(), 12f)
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+            })
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4f), dp(8f), dp(4f), 0)
+        }
+        head.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+                addView(TextView(context).apply { text = rod.name; textSize = 16f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
+                if (rod.version.isNotEmpty()) addView(TextView(context).apply {
+                    text = "  " + rod.version; textSize = 12f; setTextColor(MUTED); typeface = Typeface.DEFAULT_BOLD
+                })
+            })
+            addView(TextView(context).apply {
+                text = if (rod.updated.isNotEmpty()) "Updated " + rod.updated else "Tap to use"
+                textSize = 12f; setTextColor(MUTED)
+            })
+        })
+        if (sel) head.addView(pill("✓ In use", true).apply { textSize = 12f; setPadding(dp(12f), dp(6f), dp(12f), dp(6f)) })
+        card.addView(head)
+        card.setOnClickListener { Prefs.rodAuto = false; Prefs.rodId = rod.id; refresh() }
+        return card
     }
 
     private fun rarityRow(r: Rarity): View {

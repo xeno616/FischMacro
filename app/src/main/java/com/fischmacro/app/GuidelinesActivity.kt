@@ -26,7 +26,7 @@ class GuidelinesActivity : Activity() {
             "Auto cast: holds the screen for the Cast hold time, then waits for the Wait after cast time.\n\n" +
             "Auto shake: finds the white SHAKE button and taps it. If it cannot find one it taps around the middle of the screen.\n\n" +
             "Auto reel: plays the reel minigame by holding to move the bar right and releasing to let it fall left, following the fish marker.\n\n" +
-            "Read and detect rods: Auto mode compares the reel bar colours on screen with the known rods and picks the match. Manual mode locks the rod you choose.\n\n" +
+            "Read and detect rods: Auto mode compares the reel bar colours on screen with the known rods and picks the match. Manual mode locks the rod you choose from the preview list (80 rods, type in the search box to find yours).\n\n" +
             "Rarity rules: the macro reads the colour of the hook \"!\". For each rarity you can choose Default (follows \"Ignore rod minigames\"), Play, or Skip.\n\n" +
             "Camera mode management: while the macro runs, the panel shrinks to a single Stop button so it never blocks SHAKE taps. Turn on Roblox's own hide-UI option as well for best results.",
         "Tuning cast timing" to
@@ -34,7 +34,7 @@ class GuidelinesActivity : Activity() {
         "Troubleshooting" to
             "• Nothing happens: check Accessibility is enabled and screen capture shows \"running\" on the home screen. Android may stop the capture if you swipe the app away; start it again.\n" +
             "• Taps land in the wrong place: play in landscape and keep the display size/zoom at default.\n" +
-            "• Rod not detected: switch to Manual and pick your rod. Reel bar skins differ between updates, so a rod may need its track colour adjusted in Rods.kt.\n" +
+            "• Rod not detected: switch to Manual and pick your rod. Track colours were estimated from each rod's preview picture and a few may be off; adjust that rod's colour in Rods.kt.\n" +
             "• Wrong rarity read: the \"!\" must sit inside the box above your character. Set the rule to Play or Skip for that rarity.\n" +
             "• Bar drifts away: the macro reads the screen several times a second. Lower graphics quality and close other apps for smoother results.\n" +
             "• Panel is in the way: drag it by its border to move it.",
