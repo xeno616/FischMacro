@@ -31,6 +31,9 @@ object Prefs {
     var autoEquip: Boolean
         get() = b("equip", true)
         set(v) = setB("equip", v)
+    var autoHideUi: Boolean
+        get() = b("hide_ui", true)
+        set(v) = setB("hide_ui", v)
     var ignoreMinigames: Boolean
         get() = b("ignore_mg", false)
         set(v) = setB("ignore_mg", v)

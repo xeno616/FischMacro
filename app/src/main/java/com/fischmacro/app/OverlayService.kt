@@ -49,6 +49,7 @@ class OverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "close") { stopSelf(); return START_NOT_STICKY }
         Prefs.init(this)
+        Tpls.init(this)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         if (panel == null) buildPanel()
         return START_NOT_STICKY
@@ -136,6 +137,22 @@ class OverlayService : Service() {
         extra.visibility = if (running && Prefs.cameraMode) View.GONE else View.VISIBLE
     }
 
+    private fun runTest() {
+        closeSettings()
+        extra.visibility = View.VISIBLE
+        status.text = "Test in 5 s. Show the Fisch screen"
+        ui.postDelayed({
+            status.text = "Testing..."
+            Thread {
+                val rep = runCatching { Diagnostics.run(applicationContext) }.getOrElse { "Test failed: ${it.message}" }
+                ui.post {
+                    status.text = "Test saved"
+                    android.widget.Toast.makeText(applicationContext, rep, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }.start()
+        }, 5000)
+    }
+
     // ---------- settings window ----------
     private fun toggleSettings() { if (settings != null) closeSettings() else openSettings() }
 
@@ -178,8 +195,10 @@ class OverlayService : Service() {
         col.addView(toggle("Auto shake", "Taps the SHAKE button", { Prefs.autoShake }, { Prefs.autoShake = it }))
         col.addView(toggle("Auto reel", "Plays the reel minigame (keeps the fish inside the bar)", { Prefs.autoReel }, { Prefs.autoReel = it }))
         col.addView(toggle("Auto cast", "Casts again after every catch", { Prefs.autoCast }, { Prefs.autoCast = it }))
-        col.addView(toggle("Auto equip rod", "Taps hotbar slot 1 once when you press Start. Leave off if your rod is already in hand.",
+        col.addView(toggle("Auto equip rod", "Reads the hotbar text and taps the slot labelled \"Rod\" (skipped if a rod is already in hand).",
             { Prefs.autoEquip }, { Prefs.autoEquip = it }))
+        col.addView(toggle("Auto hide UI while shaking", "Taps ••• then the hide-UI button when shaking starts, and shows the UI again after each catch.",
+            { Prefs.autoHideUi }, { Prefs.autoHideUi = it }))
         col.addView(toggle("Ignore rod minigames", "Rarity rules set to Default follow this switch",
             { Prefs.ignoreMinigames }, { Prefs.ignoreMinigames = it }))
 
@@ -234,6 +253,8 @@ class OverlayService : Service() {
         col.addView(section("Rarity rules", "Read from the hook \"!\" colour. Tap to change what the macro does with that fish."))
         for (r in Rarity.values()) col.addView(rarityRow(r))
 
+        col.addView(section("Diagnostics", "Finds the cast, SHAKE, ••• and hide-UI buttons, the reel bar and the hotbar text on the current screen, then saves pictures to Pictures/FischMacro. Open Fisch first."))
+        col.addView(button("Run detection test (in 5 s)") { runTest() })
         col.addView(button("Open guidelines") {
             startActivity(Intent(this, GuidelinesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             closeSettings()
