@@ -1,0 +1,147 @@
+package com.fischmacro.app
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.random.Random
+
+/** The fishing loop: equip -> cast -> shake -> reel (minigame) -> repeat. */
+object MacroEngine {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
+
+    @Volatile var running = false
+    @Volatile var onStatus: ((String) -> Unit)? = null
+    @Volatile var onRunningChanged: ((Boolean) -> Unit)? = null
+    var catches = 0
+
+    private fun status(s: String) { onStatus?.invoke(s) }
+    private fun a11y() = MacroAccessibilityService.instance
+    private fun px(fx: Float) = fx * ScreenCaptureService.realW
+    private fun py(fy: Float) = fy * ScreenCaptureService.realH
+
+    fun start() {
+        if (running) return
+        if (a11y() == null) { status("Enable Accessibility first"); return }
+        if (!ScreenCaptureService.running) { status("Start screen capture first"); return }
+        running = true
+        catches = 0
+        onRunningChanged?.invoke(true)
+        job = scope.launch {
+            try { loop() } finally {
+                a11y()?.holdEnd()
+                running = false
+                onRunningChanged?.invoke(false)
+            }
+        }
+    }
+
+    fun stop(msg: String = "Stopped") {
+        job?.cancel()
+        job = null
+        a11y()?.holdEnd()
+        if (running) { running = false; onRunningChanged?.invoke(false) }
+        status(msg)
+    }
+
+    private suspend fun loop() {
+        if (Prefs.autoEquip) {
+            status("Equipping rod")
+            a11y()?.tap(px(0.285f), py(0.93f)) // hotbar slot 1 (tapped once per run)
+            delay(1000)
+        }
+        while (scope.isActive && running) {
+            if (Prefs.autoCast) cast() else status("Waiting for you to cast")
+            val rarity = shakePhase() ?: continue
+            reelPhase(rarity)
+            delay(1300)
+        }
+    }
+
+    private suspend fun cast() {
+        var hold = Prefs.castHoldMs
+        if (Prefs.castJitter) hold += Random.nextInt(-40, 41)
+        status("Casting (${hold} ms)")
+        a11y()?.press(px(0.5f), py(0.62f), hold.toLong())
+        delay(hold + 150L)
+        delay(Prefs.castSettleMs.toLong())
+    }
+
+    /** Taps SHAKE until the reel bar appears. Returns the rarity read from the "!" or null on timeout. */
+    private suspend fun shakePhase(): Rarity? {
+        var rarity = Rarity.UNREAD
+        val t0 = System.currentTimeMillis()
+        var lastTap: Pair<Float, Float>? = null
+        var sameCount = 0
+        while (scope.isActive && System.currentTimeMillis() - t0 < 30_000) {
+            val f = ScreenCaptureService.latest
+            if (f == null) { delay(50); continue }
+            val reading = RodDetector.detect(f)
+            if (reading != null) {
+                status("Reel bar: ${reading.rod.name}")
+                return rarity
+            }
+            val r = RarityReader.read(f)
+            if (r != Rarity.UNREAD) rarity = r
+            if (Prefs.autoShake) {
+                val found = ShakeFinder.find(f)
+                val target = if (found != null && !(lastTap != null && near(lastTap, found) && sameCount >= 3)) {
+                    sameCount = if (lastTap != null && near(lastTap, found)) sameCount + 1 else 0
+                    found
+                } else {
+                    sameCount = 0
+                    Random.nextFloat() * 0.5f + 0.25f to Random.nextFloat() * 0.45f + 0.2f
+                }
+                lastTap = target
+                status("Shaking")
+                a11y()?.tap(px(target.first), py(target.second))
+            } else status("Waiting for shake (manual)")
+            delay(110)
+        }
+        status("Shake timed out, recasting")
+        return null
+    }
+
+    private fun near(a: Pair<Float, Float>, b: Pair<Float, Float>) =
+        Math.abs(a.first - b.first) < 0.02f && Math.abs(a.second - b.second) < 0.02f
+
+    private suspend fun reelPhase(rarity: Rarity) {
+        val play = Prefs.autoReel && Prefs.shouldPlay(rarity)
+        val svc = a11y() ?: return
+        var lastCenter: Float? = null
+        var holding = false
+        var missing = 0
+        val t0 = System.currentTimeMillis()
+        val holdX = px(0.5f); val holdY = py(0.55f)
+        while (scope.isActive && System.currentTimeMillis() - t0 < 45_000) {
+            val f = ScreenCaptureService.latest
+            if (f == null) { delay(30); continue }
+            val rd = RodDetector.detect(f)
+            if (rd == null) {
+                if (++missing >= 40) break // bar gone for ~1 s: fish caught or lost
+                delay(25); continue
+            }
+            missing = 0
+            if (!play) { status("Skipping ${rarity.title}"); delay(60); continue }
+            val fish = rd.fish
+            if (fish == null) { delay(25); continue }
+            val vel = if (lastCenter != null) rd.center - lastCenter else 0f
+            lastCenter = rd.center
+            val predicted = rd.center + vel * 3f
+            val dead = rd.width * 0.12f
+            val wantHold = if (holding) fish > predicted - dead else fish > predicted + dead
+            if (wantHold && !holding) { svc.holdStart(holdX, holdY); holding = true }
+            if (!wantHold && holding) { svc.holdEnd(); holding = false }
+            status("Reeling ${rd.rod.name}")
+            delay(22)
+        }
+        svc.holdEnd()
+        catches++
+        status("Catch #$catches (${rarity.title})")
+    }
+}

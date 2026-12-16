@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Fisch Macro</string>
+    <string name="a11y_desc">Lets Fisch Macro perform taps and holds on screen for the fishing macro. It does not read or store any personal data.</string>
+</resources>
