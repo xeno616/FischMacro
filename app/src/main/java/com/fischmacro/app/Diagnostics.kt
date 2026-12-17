@@ -24,7 +24,7 @@ object Diagnostics {
         val c = Canvas(bmp)
         val box = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 3f }
         val lines = ArrayList<String>()
-        lines += "Frame ${f.w}x${f.h}, screen ${ScreenCaptureService.realW}x${ScreenCaptureService.realH}"
+        lines += "Frame ${f.w}x${f.h}, screen ${ScreenCaptureService.realW}x${ScreenCaptureService.realH}, gestures ${if (MacroAccessibilityService.instance != null) "on" else "OFF"}"
 
         for (t in Tpls.all) {
             val m = if (t.ready) Buttons.best(t, f) else null
@@ -56,6 +56,8 @@ object Diagnostics {
             lines += "Rod text found: ${it.text}"
         }
 
+        lines += "--- last actions ---"
+        lines += EventLog.last(8)
         val tp = Paint().apply { color = Color.WHITE; textSize = 15f; isAntiAlias = true }
         val bg = Paint().apply { color = Color.argb(200, 0, 0, 0) }
         c.drawRect(0f, 0f, f.w * 0.62f, 22f + lines.size * 19f, bg)

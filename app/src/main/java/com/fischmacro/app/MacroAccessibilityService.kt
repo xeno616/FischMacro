@@ -17,13 +17,17 @@ class MacroAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
-    fun tap(x: Float, y: Float, durMs: Long = 45) { press(x, y, durMs) }
+    fun tap(x: Float, y: Float, durMs: Long = 45): Boolean = press(x, y, durMs)
 
     /** Press and keep the finger down for [durMs] (used for the cast). */
-    fun press(x: Float, y: Float, durMs: Long) {
+    fun press(x: Float, y: Float, durMs: Long): Boolean {
         val p = Path().apply { moveTo(x, y) }
         val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, durMs.coerceAtLeast(1))).build()
-        dispatchGesture(g, null, null)
+        val ok = dispatchGesture(g, object : GestureResultCallback() {
+            override fun onCancelled(d: GestureDescription?) { EventLog.add("gesture cancelled at ${x.toInt()},${y.toInt()}") }
+        }, null)
+        if (!ok) EventLog.add("gesture REJECTED by Android at ${x.toInt()},${y.toInt()}")
+        return ok
     }
 
     // --- continuous hold (reel minigame) ---

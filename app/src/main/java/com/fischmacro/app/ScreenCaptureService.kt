@@ -27,7 +27,6 @@ class ScreenCaptureService : Service() {
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
         const val ACTION_STOP = "stop"
-        private const val SCALE = 0.5f
 
         @Volatile var latest: Frame? = null
         @Volatile var realW = 0   // landscape pixels of the real screen
@@ -61,8 +60,9 @@ class ScreenCaptureService : Service() {
         wm.defaultDisplay.getRealMetrics(m)
         realW = maxOf(m.widthPixels, m.heightPixels)
         realH = minOf(m.widthPixels, m.heightPixels)
-        val vw = (realW * SCALE).toInt()
-        val vh = (realH * SCALE).toInt()
+        val scale = minOf(1f, 540f / realH)
+        val vw = (realW * scale).toInt() and -2
+        val vh = (realH * scale).toInt() and -2
 
         val t = HandlerThread("fm-capture").also { it.start() }
         thread = t

@@ -1,5 +1,6 @@
 package com.fischmacro.app
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -8,6 +9,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+
+/** Last few things the macro did, shown on the detection-test picture. */
+object EventLog {
+    private val q = ArrayDeque<String>()
+    @Synchronized fun add(s: String) {
+        val t = (System.currentTimeMillis() / 1000) % 1000
+        q.addLast("$t $s")
+        while (q.size > 40) q.removeFirst()
+    }
+    @Synchronized fun last(n: Int): List<String> = q.toList().takeLast(n)
+}
 
 /** The fishing loop: equip -> cast -> (hide UI) -> shake -> reel (minigame) -> (show UI) -> repeat. */
 object MacroEngine {
@@ -20,11 +32,14 @@ object MacroEngine {
     var catches = 0
     private var uiHidden = false
 
-    private fun status(s: String) { onStatus?.invoke(s) }
+    private fun status(s: String) { onStatus?.invoke(s); EventLog.add(s) }
     private fun a11y() = MacroAccessibilityService.instance
     private fun px(fx: Float) = fx * ScreenCaptureService.realW
     private fun py(fy: Float) = fy * ScreenCaptureService.realH
-    private fun tapAt(m: Match) { a11y()?.tap(px(m.cx), py(m.cy)) }
+    private fun tapAt(m: Match) {
+        EventLog.add("tap ${m.t.label} ${"%.2f".format(m.score)} at ${(m.cx * 100).toInt()}%,${(m.cy * 100).toInt()}%")
+        a11y()?.tap(px(m.cx), py(m.cy))
+    }
 
     fun start() {
         if (running) return
@@ -36,7 +51,9 @@ object MacroEngine {
         uiHidden = false
         onRunningChanged?.invoke(true)
         job = scope.launch {
-            try { loop() } finally {
+            try { loop() } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+                status("Error: ${e.javaClass.simpleName} ${e.message ?: ""}".take(90))
+            } finally {
                 a11y()?.holdEnd()
                 running = false
                 onRunningChanged?.invoke(false)
@@ -103,7 +120,8 @@ object MacroEngine {
         var hold = Prefs.castHoldMs
         if (Prefs.castJitter) hold += Random.nextInt(-40, 41)
         status("Casting (${hold} ms)")
-        a11y()?.press(x, y, hold.toLong())
+        val ok = a11y()?.press(x, y, hold.toLong())
+        EventLog.add("cast press at ${x.toInt()},${y.toInt()} accepted=$ok")
         delay(hold + 150L)
         delay(Prefs.castSettleMs.toLong())
     }

@@ -82,13 +82,13 @@ data class Match(
 }
 
 object Buttons {
-    private val FACTORS = floatArrayOf(0.72f, 0.82f, 0.92f, 1f, 1.1f, 1.22f, 1.36f)
+    private val FACTORS = floatArrayOf(0.65f, 0.78f, 0.9f, 1f, 1.12f, 1.28f, 1.48f)
     private val lastIdx = HashMap<String, Int>()
 
     /** Best match even when it is below the pass mark (used by the detection test). */
     fun best(t: Tpl, f: Frame, region: FloatArray? = null): Match? {
         if (!t.ready || f.w < 200) return null
-        val base = f.h / 540f // template pixels -> frame pixels (templates were cut on a 1080 px tall screen)
+        val base = f.h / 720f // template pixels -> frame pixels (the button pictures were cut on a 720 px tall screen)
         val known = lastIdx[t.key]
         var cands = if (known != null) coarseSearch(t, f, base, listOf(known - 1, known, known + 1).filter { it in FACTORS.indices }, region) else emptyList()
         if (cands.isEmpty() || cands[0].ncc < 0.5f) cands = coarseSearch(t, f, base, FACTORS.indices.toList(), region)
